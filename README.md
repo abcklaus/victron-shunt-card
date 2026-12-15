@@ -11,18 +11,19 @@ Victron SmartShunt (oder BMV) anzeigt:
 | Spannung Starterbatterie | `starter_voltage` |
 | Verbrauch heute | `consumption_today` |
 
-Oben zeigt eine schlichte Grafik Batterie → SmartShunt → Verbraucher sowie
-die Starterbatterie am Aux-Eingang. Der Füllstand der Batterie entspricht dem
-SOC, die Kabel sind animiert (Richtung: Laden/Entladen, Geschwindigkeit
-abhängig vom Strom). Darunter stehen die Werte in drei farbigen Gruppen,
-passend zur Grafik:
+Die Karte besteht aus einer kompakten Grafik Batterie → SmartShunt →
+Verbraucher sowie der Starterbatterie am Aux-Eingang. Alle Werte stehen
+direkt in der Grafik:
 
-- **Blau – Batterie:** SOC mit Balken, Spannung, Strom mit Leistung und Status „lädt“ / „entlädt“, optional Restlaufzeit
-- **Türkis – Starterbatterie:** Spannung
-- **Lila – Verbrauch:** Verbrauch heute
+- **Batterie (blau):** SOC als Füllstand und Zahl, darunter die Spannung; beim Entladen optional die Restlaufzeit
+- **SmartShunt:** Strom groß im Display, darunter Leistung und Status „lädt“ / „entlädt“ / „Ruhe“
+- **Verbraucher (lila):** Verbrauch heute
+- **Starterbatterie (türkis):** Spannung
 
-Batterie und Starterbatterie werden orange bzw. rot, sobald die Warn- bzw.
-kritische Schwelle unterschritten ist (die Fehler-LED am Shunt blinkt dann).
+Die Kabel sind animiert (Richtung: Laden/Entladen, Geschwindigkeit abhängig
+vom Strom). Batterie und Starterbatterie werden orange bzw. rot, sobald die
+Warn- bzw. kritische Schwelle unterschritten ist (die Fehler-LED am Shunt
+blinkt dann).
 
 ![Vorschau](images/preview.png)
 
@@ -75,12 +76,11 @@ time_remaining: sensor.smartshunt_time_remaining
 | `starter_warning` | number | `12.2` | Starterbatterie ab dieser Spannung orange |
 | `starter_critical` | number | `11.8` | Starterbatterie ab dieser Spannung rot |
 | `max_current` | number | `100` | Strom, bei dem die Fluss-Animation am schnellsten läuft |
-| `show_diagram` | boolean | `true` | Grafik anzeigen |
 
 Für 24-V-Starterbatterien die Schwellen entsprechend anpassen (z. B. `24.4` / `23.6`).
 
 Nicht konfigurierte Werte werden ausgeblendet; nicht verfügbare Sensoren
-erscheinen als „—“. Ein Klick auf einen Wert (oder auf ein Element der Grafik)
+erscheinen als „—“. Ein Klick auf ein Element der Grafik (bzw. auf die Spannung)
 öffnet den Verlauf der Entität. Die Nachkommastellen folgen der in Home
 Assistant eingestellten Anzeigegenauigkeit.
 

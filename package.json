@@ -1,6 +1,6 @@
 {
   "name": "victron-shunt-card",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Home Assistant Lovelace-Karte für Victron SmartShunt / Batteriemonitore",
   "type": "module",
   "scripts": {

@@ -1,14 +1,13 @@
 /*
  * Victron Shunt Card – Lovelace-Karte für Home Assistant
  * Zeigt Ladezustand (SOC), Strom, Spannung, Spannung der Starterbatterie
- * und den heutigen Verbrauch eines Victron SmartShunt / BMV an.
+ * und den heutigen Verbrauch eines Victron SmartShunt / BMV kompakt in einer Grafik an.
  */
 
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.1.0";
 
 const DEFAULTS = {
   name: "Victron SmartShunt",
-  show_diagram: true,
   soc_warning: 30,
   soc_critical: 15,
   starter_warning: 12.2,
@@ -29,44 +28,26 @@ const PRECISION = {
 
 const LABELS = {
   de: {
-    soc: "Ladezustand",
-    voltage: "Spannung",
-    current: "Strom",
-    starter_voltage: "Spannung",
-    consumption_today: "Heute",
     battery: "Batterie",
-    starter: "Starterbatterie",
     starter_short: "Starter",
     consumer: "Verbraucher",
-    consumption: "Verbrauch",
-    shunt: "SmartShunt",
+    today: "heute",
     charging: "lädt",
     discharging: "entlädt",
     idle: "Ruhe",
-    unavailable: "nicht verfügbar",
-    remaining: "Restlaufzeit",
     warning: "niedrig",
     critical: "kritisch",
     starter_warning: "schwach",
     starter_critical: "kritisch",
   },
   en: {
-    soc: "State of charge",
-    voltage: "Voltage",
-    current: "Current",
-    starter_voltage: "Voltage",
-    consumption_today: "Today",
     battery: "Battery",
-    starter: "Starter battery",
     starter_short: "Starter",
     consumer: "Loads",
-    consumption: "Consumption",
-    shunt: "SmartShunt",
+    today: "today",
     charging: "charging",
     discharging: "discharging",
     idle: "idle",
-    unavailable: "unavailable",
-    remaining: "Time remaining",
     warning: "low",
     critical: "critical",
     starter_warning: "weak",
@@ -77,9 +58,10 @@ const LABELS = {
 // Batterie-Füllstand im Diagramm (Innenraum des Gehäuses)
 const LEVEL = { y: 61, h: 73 };
 
-// Flache Darstellung: Batterie → SmartShunt → Verbraucher, Aux → Starterbatterie
+// Flache Darstellung: Batterie → SmartShunt → Verbraucher, Aux → Starterbatterie.
+// Alle Messwerte stehen direkt in der Grafik.
 const DIAGRAM = `
-  <svg class="diagram" viewBox="0 0 400 192" role="img" aria-hidden="true">
+  <svg class="diagram" viewBox="0 0 400 224" role="group">
     <!-- Kabel (liegen hinter den Geräten) -->
     <g class="wire battery">
       <path class="base" d="M68 48 V40 H140"/>
@@ -90,21 +72,23 @@ const DIAGRAM = `
       <path class="dash" d="M260 40 H350 V54"/>
     </g>
     <g class="wire starter">
-      <path class="base" d="M235 142 V176 H300 V116 H336 V126"/>
+      <path class="base" d="M243 142 V200 H300 V146 H336 V156"/>
     </g>
 
-    <!-- Batterie -->
-    <g class="batt" data-key="soc">
+    <!-- Batterie: SOC, Spannung, Restlaufzeit -->
+    <g class="batt" data-key="soc" tabindex="0" role="button" aria-label="{battery}">
       <rect class="cap" x="27" y="48" width="10" height="7" rx="1"/>
       <rect class="cap" x="63" y="48" width="10" height="7" rx="1"/>
       <rect class="case" x="18" y="55" width="64" height="85" rx="6"/>
       <rect class="level" x="24" y="${LEVEL.y + LEVEL.h}" width="52" height="0" rx="2"/>
-      <text x="50" y="104" class="soc-text">—</text>
+      <text x="50" y="95" class="soc-text">—</text>
+      <text x="50" y="116" class="volt-text" data-key="voltage" tabindex="0" role="button"></text>
+      <text x="50" y="158" class="remain-text"></text>
       <text x="50" y="26" class="caption">{battery}</text>
     </g>
 
-    <!-- SmartShunt -->
-    <g class="shunt" data-key="current">
+    <!-- SmartShunt: Strom, Leistung, Status -->
+    <g class="shunt" data-key="current" tabindex="0" role="button" aria-label="SmartShunt">
       <rect class="flange" x="112" y="70" width="176" height="36" rx="6"/>
       <circle class="hole" cx="119" cy="88" r="3"/>
       <circle class="hole" cx="281" cy="88" r="3"/>
@@ -116,32 +100,34 @@ const DIAGRAM = `
       <rect class="bolt" x="233" y="17" width="18" height="11" rx="2"/>
       <rect class="body" x="124" y="54" width="152" height="92" rx="10"/>
       <rect class="label" x="132" y="62" width="136" height="58" rx="5"/>
-      <text x="142" y="86" class="brand">SmartShunt</text>
-      <text x="142" y="100" class="sub-brand">Battery Monitor</text>
-      <circle class="led led-error" cx="236" cy="110" r="4"/>
-      <circle class="led led-bt" cx="250" cy="110" r="4"/>
+      <text x="142" y="76" class="brand">SmartShunt</text>
+      <circle class="led led-error" cx="246" cy="73" r="3.5"/>
+      <circle class="led led-bt" cx="258" cy="73" r="3.5"/>
+      <text x="142" y="99" class="curr-text">—</text>
+      <text x="142" y="113" class="curr-sub"></text>
       <rect class="port" x="136" y="128" width="22" height="10" rx="1"/>
       <rect class="terminal" x="226" y="124" width="34" height="18" rx="2"/>
       <rect class="tab" x="230" y="128" width="10" height="5" rx="1"/>
       <rect class="tab" x="246" y="128" width="10" height="5" rx="1"/>
-      <text x="200" y="10" class="caption device">{shunt}</text>
     </g>
 
-    <!-- Verbraucher -->
-    <g class="load" data-key="consumption_today">
+    <!-- Verbraucher: Verbrauch heute -->
+    <g class="load" data-key="consumption_today" tabindex="0" role="button" aria-label="{consumer}">
       <rect class="box" x="322" y="54" width="56" height="46" rx="8"/>
       <circle class="bulb" cx="350" cy="73" r="10"/>
       <path class="bulb-base" d="M345 86 H355 M346 90 H354"/>
+      <text x="350" y="119" class="today-text"></text>
+      <text x="350" y="132" class="today-sub"></text>
       <text x="350" y="26" class="caption">{consumer}</text>
     </g>
 
     <!-- Starterbatterie -->
-    <g class="aux" data-key="starter_voltage">
-      <rect class="cap" x="331" y="126" width="10" height="6" rx="1"/>
-      <rect class="cap" x="359" y="126" width="10" height="6" rx="1"/>
-      <rect class="case" x="322" y="132" width="56" height="40" rx="5"/>
-      <text x="350" y="157" class="starter-text">—</text>
-      <text x="350" y="188" class="caption">{starter_short}</text>
+    <g class="aux" data-key="starter_voltage" tabindex="0" role="button" aria-label="{starter_short}">
+      <rect class="cap" x="331" y="156" width="10" height="6" rx="1"/>
+      <rect class="cap" x="359" y="156" width="10" height="6" rx="1"/>
+      <rect class="case" x="322" y="162" width="56" height="40" rx="5"/>
+      <text x="350" y="187" class="starter-text">—</text>
+      <text x="350" y="219" class="caption">{starter_short}</text>
     </g>
   </svg>`;
 
@@ -187,7 +173,7 @@ class VictronShuntCard extends HTMLElement {
   }
 
   getCardSize() {
-    return this._config?.show_diagram === false ? 4 : 7;
+    return 4;
   }
 
   getGridOptions() {
@@ -208,7 +194,7 @@ class VictronShuntCard extends HTMLElement {
     const entityId = this._config[key];
     if (!entityId) return null;
     const stateObj = this._hass?.states?.[entityId];
-    if (!stateObj) return { entityId, missing: true };
+    if (!stateObj) return { entityId, missing: true, value: null };
     const value = parseFloat(stateObj.state);
     const precision =
       this._hass?.entities?.[entityId]?.display_precision ?? PRECISION[key] ?? 1;
@@ -228,6 +214,13 @@ class VictronShuntCard extends HTMLElement {
       minimumFractionDigits: precision,
       maximumFractionDigits: precision,
     });
+  }
+
+  // Wert mit Einheit; "" = nicht konfiguriert, "—" = nicht verfügbar
+  _text(data) {
+    if (!data) return "";
+    if (data.value === null) return "—";
+    return `${this._format(data.value, data.precision)}${data.unit ? ` ${data.unit}` : ""}`;
   }
 
   // Restlaufzeit in Minuten, Stunden oder Sekunden → "5 h 20 min"
@@ -255,61 +248,33 @@ class VictronShuntCard extends HTMLElement {
   _build() {
     const c = this._config;
     this._lang = this._langOf(this._hass);
-    const val = (key, primary = false) => `
-      <div class="val ${primary ? "primary" : ""}" data-key="${key}" tabindex="0" role="button">
-        <div class="label">${this._t(key)}</div>
-        <div class="value"><span class="num">—</span><span class="unit"></span></div>
-        ${key === "soc" ? `<div class="bar"><div class="fill"></div></div>` : ""}
-        <div class="sub"></div>
-      </div>`;
     const diagram = DIAGRAM.replace(/\{(\w+)\}/g, (_, k) => escapeHtml(this._t(k)));
 
     this.shadowRoot.innerHTML = `
       <style>${STYLES}</style>
       <ha-card>
         ${c.name ? `<div class="header">${escapeHtml(c.name)}</div>` : ""}
-        ${c.show_diagram !== false ? diagram : ""}
-        <div class="groups">
-          <section class="group battery">
-            <div class="group-head"><ha-icon class="bat-icon" icon="mdi:battery"></ha-icon>${this._t("battery")}</div>
-            ${val("soc", true)}
-            <div class="pair">${val("voltage")}${val("current")}</div>
-          </section>
-          <section class="group starter">
-            <div class="group-head"><ha-icon class="starter-icon" icon="mdi:car-battery"></ha-icon>${this._t("starter")}</div>
-            ${val("starter_voltage", true)}
-          </section>
-          <section class="group consumer">
-            <div class="group-head"><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon>${this._t("consumption")}</div>
-            ${val("consumption_today", true)}
-          </section>
-        </div>
+        ${diagram}
       </ha-card>`;
 
     this.shadowRoot.querySelectorAll("[data-key]").forEach((el) => {
-      const open = () => this._moreInfo(this._config[el.dataset.key]);
+      const open = (e) => {
+        e.stopPropagation(); // verschachtelte Elemente (Spannung in Batterie) nur einmal öffnen
+        this._moreInfo(this._config[el.dataset.key]);
+      };
       el.addEventListener("click", open);
       el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") open();
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          open(e);
+        }
       });
     });
   }
 
-  _setVal(key, data, { sub = "" } = {}) {
-    const el = this.shadowRoot.querySelector(`.val[data-key="${key}"]`);
-    if (!el) return;
-    el.classList.toggle("hidden", data === null);
-    if (data === null) return;
-    const unavailable = data.missing || data.value === null;
-    el.classList.toggle("unavailable", unavailable);
-    el.querySelector(".num").textContent = unavailable ? "—" : this._format(data.value, data.precision);
-    el.querySelector(".unit").textContent = unavailable ? "" : data.unit;
-    el.querySelector(".sub").textContent = unavailable ? this._t("unavailable") : sub;
-  }
-
   _update() {
-    const root = this.shadowRoot;
-    if (!root.querySelector("ha-card")) return;
+    const svg = this.shadowRoot.querySelector(".diagram");
+    if (!svg) return;
     const c = this._config;
     const soc = this._read("soc");
     const volt = this._read("voltage");
@@ -318,6 +283,9 @@ class VictronShuntCard extends HTMLElement {
     const starter = this._read("starter_voltage");
     const today = this._read("consumption_today");
     const remaining = this._read("time_remaining");
+    const setText = (sel, text) => {
+      svg.querySelector(sel).textContent = text;
+    };
 
     // Strom: positiv = Laden, negativ = Entladen (Victron-Konvention)
     const i = curr?.value ?? null;
@@ -328,9 +296,9 @@ class VictronShuntCard extends HTMLElement {
     // Leistung: Sensor oder U × I
     let watts = power?.value ?? null;
     if (watts === null && !power && volt?.value != null && i !== null) watts = volt.value * i;
-    const wattsText = watts === null ? "" : `${this._format(Math.abs(watts), 0)} W · `;
-    this._setVal("current", curr, { sub: i === null ? "" : wattsText + state });
-    this._setVal("voltage", volt);
+    const wattsText = watts === null ? "" : `${this._format(Math.abs(watts), 0)} W`;
+    setText(".curr-text", curr ? this._text(curr) : "");
+    setText(".curr-sub", [wattsText, state].filter(Boolean).join(" · "));
 
     // SOC mit Schwellwerten
     const s = soc?.value ?? null;
@@ -339,15 +307,16 @@ class VictronShuntCard extends HTMLElement {
       if (s <= Number(c.soc_critical)) socLevel = "critical";
       else if (s <= Number(c.soc_warning)) socLevel = "warning";
     }
-    const duration = discharging ? this._formatDuration(remaining) : "";
-    const socSub = [socLevel === "ok" ? "" : this._t(socLevel), duration && `${this._t("remaining")} ${duration}`]
-      .filter(Boolean)
-      .join(" · ");
-    this._setVal("soc", soc, { sub: socSub });
     const pct = s === null ? 0 : Math.min(Math.max(s, 0), 100);
-    const fill = root.querySelector(".val[data-key='soc'] .fill");
-    if (fill) fill.style.width = `${pct}%`;
-    root.querySelector(".group.battery").dataset.level = socLevel;
+    const level = svg.querySelector(".level");
+    const h = (LEVEL.h * pct) / 100;
+    level.setAttribute("y", (LEVEL.y + LEVEL.h - h).toFixed(1));
+    level.setAttribute("height", h.toFixed(1));
+    svg.querySelector(".batt").dataset.level = socLevel;
+    setText(".soc-text", s === null ? "—" : `${this._format(s, 0)} %`);
+    setText(".volt-text", this._text(volt));
+    const duration = discharging ? this._formatDuration(remaining) : "";
+    setText(".remain-text", [socLevel === "ok" ? "" : this._t(socLevel), duration].filter(Boolean).join(" · "));
 
     // Starterbatterie mit Schwellwerten
     const sv = starter?.value ?? null;
@@ -356,34 +325,21 @@ class VictronShuntCard extends HTMLElement {
       if (sv <= Number(c.starter_critical)) starterLevel = "critical";
       else if (sv <= Number(c.starter_warning)) starterLevel = "warning";
     }
-    this._setVal("starter_voltage", starter, {
-      sub: starterLevel === "ok" ? "" : this._t(`starter_${starterLevel}`),
-    });
-    root.querySelector(".group.starter").dataset.level = starterLevel;
-    root.querySelector(".starter-icon").setAttribute("icon", starterLevel === "ok" ? "mdi:car-battery" : "mdi:car-battery-alert");
+    const aux = svg.querySelector(".aux");
+    aux.dataset.level = starterLevel;
+    aux.classList.toggle("hidden", !starter);
+    svg.querySelector(".wire.starter").classList.toggle("hidden", !starter);
+    svg.setAttribute("viewBox", `0 0 400 ${starter ? 224 : 172}`); // ohne Starter kein Leerraum
+    svg.querySelector(".wire.starter").classList.toggle("active", sv !== null);
+    setText(".starter-text", this._text(starter));
+    aux.querySelector(".caption").textContent =
+      starterLevel === "ok" ? this._t("starter_short") : this._t(`starter_${starterLevel}`);
 
-    this._setVal("consumption_today", today);
+    // Verbrauch heute
+    setText(".today-text", this._text(today));
+    setText(".today-sub", today ? this._t("today") : "");
 
-    // Gruppen ohne konfigurierte Werte ausblenden
-    root.querySelectorAll(".group").forEach((g) => {
-      g.classList.toggle("hidden", !g.querySelector(".val:not(.hidden)"));
-    });
-
-    const step = Math.min(Math.round(pct / 10) * 10, 100);
-    let batIcon = s === null ? "mdi:battery-unknown" : step === 100 ? "mdi:battery" : step === 0 ? "mdi:battery-outline" : `mdi:battery-${step}`;
-    if (charging && s !== null) batIcon = step === 0 ? "mdi:battery-charging-outline" : `mdi:battery-charging-${step}`;
-    root.querySelector(".bat-icon").setAttribute("icon", batIcon);
-
-    // Grafik: Füllstand, Energiefluss, LEDs
-    const svg = root.querySelector(".diagram");
-    if (!svg) return;
-    const level = svg.querySelector(".level");
-    const h = (LEVEL.h * pct) / 100;
-    level.setAttribute("y", (LEVEL.y + LEVEL.h - h).toFixed(1));
-    level.setAttribute("height", h.toFixed(1));
-    svg.querySelector(".batt").dataset.level = socLevel;
-    svg.querySelector(".soc-text").textContent = s === null ? "—" : `${this._format(s, 0)} %`;
-
+    // Energiefluss, LEDs
     const active = charging || discharging;
     const ratio = Math.min(Math.abs(i || 0) / (Number(c.max_current) || 100), 1);
     const speed = `${(3 - ratio * 2.4).toFixed(2)}s`;
@@ -393,10 +349,6 @@ class VictronShuntCard extends HTMLElement {
       w.style.setProperty("--speed", speed);
     });
     svg.querySelector(".load").classList.toggle("on", discharging);
-
-    svg.querySelector(".wire.starter").classList.toggle("active", sv !== null);
-    svg.querySelector(".aux").dataset.level = starterLevel;
-    svg.querySelector(".starter-text").textContent = sv === null ? "—" : `${this._format(sv, 1)} V`;
 
     svg.querySelector(".led-bt").classList.toggle("on", s !== null || i !== null);
     svg.querySelector(".led-error").classList.toggle("on", socLevel === "critical" || starterLevel === "critical");
@@ -425,7 +377,6 @@ const EDITOR_SCHEMA = [
       { name: "max_current", selector: { number: { min: 1, max: 1000, unit_of_measurement: "A", mode: "box" } } },
     ],
   },
-  { name: "show_diagram", selector: { boolean: {} } },
 ];
 
 const EDITOR_LABELS = {
@@ -442,7 +393,6 @@ const EDITOR_LABELS = {
   starter_warning: "Starter Warnung ab",
   starter_critical: "Starter kritisch ab",
   max_current: "Max. Strom (Animation)",
-  show_diagram: "Grafik anzeigen",
 };
 
 class VictronShuntCardEditor extends HTMLElement {
@@ -491,17 +441,18 @@ const STYLES = `
     --shunt-crit: var(--error-color, #db4437);
     --shunt-muted: var(--divider-color, rgba(127,127,127,0.3));
   }
-  ha-card { display: block; overflow: hidden; padding-bottom: 16px; container-type: inline-size; }
+  ha-card { display: block; overflow: hidden; padding-bottom: 8px; }
   .header {
     padding: 16px 16px 0; font-size: 1.25em; font-weight: 500;
     color: var(--primary-text-color);
   }
 
-  /* ---- Grafik ---- */
-  .diagram { display: block; width: 100%; max-width: 440px; margin: 8px auto 0; padding: 0 12px; box-sizing: border-box; }
-  .diagram [data-key] { cursor: pointer; }
+  .diagram { display: block; width: 100%; max-width: 480px; margin: 8px auto 0; padding: 0 12px; box-sizing: border-box; }
+  .diagram text { font-variant-numeric: tabular-nums; }
+  .diagram [data-key] { cursor: pointer; outline: none; }
+  .diagram [data-key]:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  .hidden { display: none; }
   .caption { font-size: 12px; font-weight: 600; text-anchor: middle; }
-  .caption.device { fill: var(--secondary-text-color); font-weight: 500; }
 
   .batt { --c: var(--shunt-battery); }
   .batt[data-level="warning"] { --c: var(--shunt-warn); }
@@ -513,7 +464,14 @@ const STYLES = `
   .batt .case, .aux .case { fill: color-mix(in srgb, var(--c) 14%, transparent); stroke: var(--c); stroke-width: 2.5; }
   .batt .cap, .aux .cap { fill: var(--c); }
   .level { fill: color-mix(in srgb, var(--c) 55%, transparent); transition: y .6s, height .6s; }
-  .soc-text { fill: var(--primary-text-color); font-size: 15px; font-weight: 700; text-anchor: middle; }
+  .soc-text, .volt-text {
+    paint-order: stroke; stroke-linejoin: round; stroke-width: 3px;
+    stroke: color-mix(in srgb, var(--card-background-color, #1c1c1c) 70%, transparent);
+  }
+  .soc-text { fill: var(--primary-text-color); font-size: 17px; font-weight: 700; text-anchor: middle; }
+  .volt-text { fill: var(--primary-text-color); font-size: 11px; font-weight: 600; text-anchor: middle; }
+  .remain-text { fill: var(--secondary-text-color); font-size: 11px; text-anchor: middle; }
+  .batt:not([data-level="ok"]) .remain-text { fill: var(--c); font-weight: 600; }
   .starter-text { fill: var(--primary-text-color); font-size: 12px; font-weight: 700; text-anchor: middle; }
 
   .flange { fill: #3c4043; }
@@ -523,8 +481,9 @@ const STYLES = `
   .bolt { fill: #d8b65e; stroke: #a8852f; stroke-width: 1; }
   .body { fill: #1b1d1f; }
   .label { fill: var(--shunt-device); }
-  .brand { fill: #fff; font-size: 15px; font-weight: 700; }
-  .sub-brand { fill: rgba(255,255,255,.85); font-size: 9px; font-weight: 600; }
+  .brand { fill: rgba(255,255,255,.85); font-size: 9px; font-weight: 700; }
+  .curr-text { fill: #fff; font-size: 20px; font-weight: 700; }
+  .curr-sub { fill: rgba(255,255,255,.9); font-size: 10px; font-weight: 600; }
   .led { fill: rgba(255,255,255,.55); transition: fill .3s; }
   .led-bt.on { fill: #0b3d91; }
   .led-error.on { fill: var(--shunt-crit); animation: blink 1s steps(2) infinite; }
@@ -537,6 +496,8 @@ const STYLES = `
   .bulb { fill: none; stroke: var(--shunt-consumer); stroke-width: 2.5; transition: fill .3s; }
   .load.on .bulb { fill: color-mix(in srgb, var(--shunt-consumer) 60%, transparent); }
   .bulb-base { stroke: var(--shunt-consumer); stroke-width: 2.5; stroke-linecap: round; }
+  .today-text { fill: var(--primary-text-color); font-size: 13px; font-weight: 700; text-anchor: middle; }
+  .today-sub { fill: var(--secondary-text-color); font-size: 10px; text-anchor: middle; }
 
   .wire path { fill: none; stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
   .wire .base { stroke: var(--shunt-muted); }
@@ -553,51 +514,6 @@ const STYLES = `
   @media (prefers-reduced-motion: reduce) {
     .wire.active .dash { animation: none; stroke-dasharray: none; }
   }
-
-  /* ---- Werte ---- */
-  .groups {
-    display: grid; grid-template-columns: 1.4fr 1fr 1fr;
-    gap: 8px; padding: 12px 16px 0;
-  }
-  @container (max-width: 520px) {
-    .groups { grid-template-columns: 1fr 1fr; }
-    .group.battery { grid-column: 1 / -1; }
-  }
-  .group {
-    --c: var(--shunt-battery);
-    display: flex; flex-direction: column; gap: 6px; min-width: 0;
-    padding: 10px 12px 12px;
-    border-radius: var(--ha-card-border-radius, 12px);
-    background: color-mix(in srgb, var(--c) 10%, var(--card-background-color, transparent));
-    border-top: 4px solid var(--c);
-  }
-  .group.hidden { display: none; }
-  .group.starter { --c: var(--shunt-starter); }
-  .group.consumer { --c: var(--shunt-consumer); }
-  .group[data-level="warning"] { --c: var(--shunt-warn); }
-  .group[data-level="critical"] { --c: var(--shunt-crit); }
-  .group-head {
-    display: flex; align-items: center; gap: 6px;
-    font-size: 0.85em; font-weight: 600; color: var(--c);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .group-head ha-icon { --mdc-icon-size: 20px; flex: none; }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .val { cursor: pointer; min-width: 0; border-radius: 6px; }
-  .val:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-  .val.hidden { display: none; }
-  .label { font-size: 0.75em; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .value { color: var(--primary-text-color); white-space: nowrap; }
-  .num { font-size: 1.15em; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .primary .num { font-size: 1.75em; line-height: 1.15; }
-  .unit { margin-left: 3px; font-size: 0.85em; color: var(--secondary-text-color); }
-  .val.unavailable .num { color: var(--disabled-text-color, #999); }
-  .bar { height: 6px; margin: 4px 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--c) 20%, transparent); overflow: hidden; }
-  .fill { height: 100%; width: 0; border-radius: 3px; background: var(--c); transition: width .6s; }
-  .val.unavailable .bar { display: none; }
-  .sub { font-size: 0.75em; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sub:empty { display: none; }
-  .group:not([data-level="ok"]) .primary .sub { color: var(--c); font-weight: 600; }
 `;
 
 function escapeHtml(s) {
